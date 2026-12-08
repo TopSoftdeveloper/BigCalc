@@ -1,0 +1,77 @@
+How to search with an encrypted progress file
+================================================
+
+Tools
+-----
+verifier.exe        Verifier\verifier.exe
+cuCalc              Linux CUDA binary
+
+verifier.exe encrypts a plain progress file and later checks it.
+cuCalc rejects a plaintext progress file.
+
+
+1. Write the plain progress file
+--------------------------------
+Create progress.txt. next must equal start so the scan begins at the
+first key. Do not put device, blocks, threads, points, or compression
+in this file. cuCalc chooses those from the GPUs.
+
+Whole Password private-key range (1 through the last valid key):
+
+start=0000000000000000000000000000000000000000000000000000000000000001
+next=0000000000000000000000000000000000000000000000000000000000000001
+end=FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364140
+stride=1
+
+
+2. Encrypt it
+-------------
+On Windows, from x64\Release:
+
+verifier.exe encrypt progress.txt > progress.enc
+
+verifier encrypt prints the encrypted file to the console. It does not
+change progress.txt. In progress.enc, start, next, and end are enc1:
+values, and the last line is hash.
+
+Copy progress.enc to the Linux machine and name it progress.txt.
+cuCalc rejects a plaintext checkpoint.
+
+
+3. Run cuCalc
+-----------------
+Put one target address per line in db.txt. A target is required.
+--continue alone prints "Missing arguments".
+
+./cuCalc -i db.txt -o password_found.txt --continue progress.txt
+
+One process uses every CUDA GPU. Each GPU gets its own nextN and endN
+lines (next0/end0, next1/end1, and so on). The number is the GPU id.
+
+When one GPU finishes its slice and another still has a large remainder,
+the idle GPU takes part of that remainder. next and end for those GPUs
+change, and the file hash is updated.
+
+Do not edit the encrypted file by hand. A changed line makes the hash fail.
+
+
+4. Check progress
+-----------------
+Copy the checkpoint back to Windows, or run verifier against it:
+
+verifier.exe verify progress.txt
+
+hash: valid
+and the decrypted start, next, and end
+mean the file is intact. Per-GPU lines are shown the same way.
+
+verifier.exe does not decrypt a found key. A found= line stays sealed.
+
+
+5. Recover a found key
+----------------------
+When a key is found, cuCalc writes it into progress.txt as:
+
+found=found1:<hex>
+
+The same ciphertext is appended to password_found.txt. 
